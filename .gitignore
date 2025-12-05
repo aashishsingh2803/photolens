@@ -1,0 +1,47 @@
+# Runtime data
+volumes/
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Environment files (use .env.example as template)
+.env
+.env.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs
+*.log
+
+# Data directories (keep .gitkeep files)
+data/*
+!data/.gitkeep
+images/*
+!images/.gitkeep
+models/*
+!models/.gitkeep
+
+# Test files
+testing/
+
+# Misc
+COST_SUMMARY.txt
+

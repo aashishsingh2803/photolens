@@ -1,0 +1,158 @@
+services:
+  # Milvus dependencies
+  etcd:
+    container_name: milvus-etcd
+    image: quay.io/coreos/etcd:v3.5.5
+    environment:
+      - ETCD_AUTO_COMPACTION_MODE=revision
+      - ETCD_AUTO_COMPACTION_RETENTION=1000
+      - ETCD_QUOTA_BACKEND_BYTES=4294967296
+      - ETCD_SNAPSHOT_COUNT=50000
+    volumes:
+      - ${DOCKER_VOLUME_DIRECTORY:-.}/volumes/etcd:/etcd
+    command: etcd -advertise-client-urls=http://127.0.0.1:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  minio:
+    container_name: milvus-minio
+    image: minio/minio:RELEASE.2023-03-20T20-16-18Z
+    environment:
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+    ports:
+      - "9001:9001"
+      - "9002:9000"
+    volumes:
+      - ${DOCKER_VOLUME_DIRECTORY:-.}/volumes/minio:/minio_data
+    command: minio server /minio_data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  milvus:
+    container_name: milvus-standalone
+    image: milvusdb/milvus:v2.5.6
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+    - seccomp:unconfined
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+    volumes:
+      - ${DOCKER_VOLUME_DIRECTORY:-.}/volumes/milvus:/var/lib/milvus
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      start_period: 90s
+      timeout: 20s
+      retries: 3
+    ports:
+      - "19530:19530"
+      - "9091:9091"
+    depends_on:
+      - "etcd"
+      - "minio"
+
+  llava-server:
+    container_name: llava-server
+    build:
+      context: ./llava-server
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - ${IMAGES_DIR:-./images}:/images:ro
+      - ./models/huggingface:/root/.cache/huggingface
+    environment:
+      - MODEL_NAME=${LLAVA_MODEL:-llava-hf/llava-1.5-7b-hf}
+      - DEVICE=cpu
+      # HuggingFace Hub download settings
+      - HF_HUB_ENABLE_HF_TRANSFER=1
+      - HF_HUB_DOWNLOAD_TIMEOUT=300
+      - TRANSFORMERS_CACHE=/root/.cache/huggingface
+      - HF_HOME=/root/.cache/huggingface
+    shm_size: '4gb'
+    mem_limit: 12g
+    memswap_limit: 16g
+    tty: true
+    stdin_open: true
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 3000s
+
+  photo-watcher:
+    container_name: photo-watcher
+    build:
+      context: ./photo-watcher
+      dockerfile: Dockerfile
+    volumes:
+      - ${IMAGES_DIR:-./images}:/images
+      - ${DB_DIR:-./data}:/data
+      - ./models/huggingface:/root/.cache/huggingface
+    environment:
+      - MILVUS_HOST=milvus
+      - MILVUS_PORT=19530
+      - LLAVA_HOST=llava-server
+      - LLAVA_PORT=8000
+      - WATCH_DIRS=${WATCH_DIRS:-/images}
+      - POLL_INTERVAL=${POLL_INTERVAL:-60}
+      - DB_PATH=/data/photos.db
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    depends_on:
+      milvus:
+        condition: service_healthy
+      llava-server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  photo-search-api:
+    container_name: photo-search-api
+    build:
+      context: ./photo-search-api
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    volumes:
+      - ${IMAGES_DIR:-./images}:/images:ro
+      - ${DB_DIR:-./data}:/data
+      - ./models/huggingface:/root/.cache/huggingface
+      # Mount for macOS to enable 'open' command (Docker Desktop)
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      - MILVUS_HOST=milvus
+      - MILVUS_PORT=19530
+      - DB_PATH=/data/photos.db
+      - FLASK_ENV=${FLASK_ENV:-production}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      # Path mapping for opening files on host
+      - CONTAINER_IMAGE_PATH=/images
+      - HOST_IMAGE_PATH=${HOST_IMAGE_PATH:-${PWD}/images}
+      # Host OS for "Open in Finder" - set to 'darwin' (macOS), 'windows', or 'linux'
+      - HOST_OS=${HOST_OS:-darwin}
+      # HuggingFace Hub download settings
+      - HF_HUB_ENABLE_HF_TRANSFER=1
+      - HF_HUB_DOWNLOAD_TIMEOUT=300
+      - TRANSFORMERS_CACHE=/root/.cache/huggingface
+      - HF_HOME=/root/.cache/huggingface
+    tty: true
+    stdin_open: true
+    depends_on:
+      milvus:
+        condition: service_healthy
+      photo-watcher:
+        condition: service_started
+    restart: unless-stopped
+
+networks:
+  default:
+    name: photo-lens-network
+

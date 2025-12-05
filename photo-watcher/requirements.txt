@@ -1,0 +1,8 @@
+torch>=2.0.0
+transformers>=4.35.0
+pillow>=10.0.0
+pymilvus>=2.3.0
+requests>=2.31.0
+pyyaml>=6.0
+watchdog>=3.0.0
+

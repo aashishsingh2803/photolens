@@ -1,0 +1,43 @@
+# Photo Watcher Configuration
+
+# Image file extensions to monitor
+image_extensions:
+  - .jpg
+  - .jpeg
+  - .png
+  - .gif
+  - .bmp
+  - .webp
+  - .tiff
+  - .tif
+
+# CLIP model configuration
+clip_model: "openai/clip-vit-large-patch14"
+
+# Milvus collection configuration
+collections:
+  image_embeddings:
+    name: "image_embeddings"
+    dimension: 768
+    metric_type: "COSINE"
+    index_type: "IVF_FLAT"
+    nlist: 128
+    
+  text_embeddings:
+    name: "text_embeddings"
+    dimension: 768
+    metric_type: "COSINE"
+    index_type: "IVF_FLAT"
+    nlist: 128
+
+# Processing configuration
+batch_size: 10
+max_workers: 4
+
+# Retry configuration
+max_retries: 3
+retry_delay: 5
+
+# Logging
+log_format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+

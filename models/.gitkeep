@@ -1,0 +1,3 @@
+# This directory stores downloaded Hugging Face models
+# Models are cached here to avoid re-downloading on every container start
+
